@@ -85,12 +85,10 @@ import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut} from "htt
 import {getFirestore,collection,onSnapshot,doc,setDoc,getDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // ===== الصق إعدادات Firebase هنا (من Project settings > Your apps) =====
 const firebaseConfig={
-  apiKey: "AIzaSyACKiYfLUaxesjDwawMN-zqcxE26tijluo",
-  authDomain: "our-sons.firebaseapp.com",
-  projectId: "our-sons",
-  storageBucket: "our-sons.firebasestorage.app",
-  messagingSenderId: "776518039965",
-  appId: "1:776518039965:web:c411365195a98a771b1774"
+  apiKey:"AIzaSyACKiYfLUaxesjDwawMN-zqcxE26tijluo",
+  authDomain:"our-sons.firebaseapp.com",
+  projectId:"our-sons",
+  appId:"1:776518039965:web:c411365195a98a771b1774"
 };
 // =====================================================================
 const EMAIL="sunday@marmina.app";
@@ -99,6 +97,7 @@ const LOGO="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEB
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9);
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const lastSun=()=>{const t=new Date();t.setDate(t.getDate()-t.getDay());return t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0")};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=d=>{const[y,m,dd]=d.split("-");return dd+"/"+m+"/"+y};
 
@@ -127,10 +126,11 @@ function listen(){
 const logoHTML=LOGO?`<img src="${LOGO}" alt="شعار الكنيسة">`:`<svg viewBox="0 0 40 40" width="30" height="30" aria-label="شعار"><path d="M17 5h6v10h10v6H23v14h-6V21H7v-6h10z" fill="#b8892d"/></svg>`;
 $("#hlogo").innerHTML=logoHTML;$("#llogo").innerHTML=logoHTML;
 
-let v={page:"home",fam:null,date:today()};
+let v={page:"home",fam:null,date:lastSun()};
 const fam=()=>S.families.find(f=>f.id===v.fam);
 
-function pct(f,k){const d=S.att[f.id]||{};const ds=Object.keys(d);if(!ds.length)return null;return Math.round(ds.filter(x=>d[x][k.id]).length/ds.length*100)}
+const isSun=d=>new Date(d+"T12:00:00").getDay()===0;
+function pct(f,k){const d=S.att[f.id]||{};const ds=Object.keys(d).filter(x=>isSun(x)&&Object.keys(d[x]).length);if(!ds.length)return null;return Math.round(ds.filter(x=>d[x][k.id]).length/ds.length*100)}
 
 const OA=new Set();
 function alerts(f){
@@ -174,7 +174,7 @@ function render(){
   if(v.page==="att"){
     const rec=(S.att[f.id]||{})[v.date]||{};
     a.innerHTML=`${back("menu","أسرة "+esc(f.name))}<h2>تسجيل الحضور</h2>
-      <div class="row"><label for="dt">اليوم:</label><input type="date" id="dt" value="${v.date}" style="max-width:200px"></div>`+
+      <div class="row"><label for="dt">اليوم:</label><input type="date" id="dt" value="${v.date}" style="max-width:200px"></div>${isSun(v.date)?"":'<div class="err">⚠️ هذا اليوم ليس أحد، ولن يُحسب في نسبة الحضور.</div>'}`+
       (f.kids.length?`<div class="grid">${f.kids.map(k=>`<button class="tile ${rec[k.id]?"on":""}" data-pk="${k.id}" aria-pressed="${!!rec[k.id]}">${esc(k.name)}</button>`).join("")}</div>`:`<div class="empty">لا يوجد أولاد في الأسرة.</div>`);
   }
   if(v.page==="vis"){
@@ -218,7 +218,7 @@ $("#app").addEventListener("click",e=>{
   else if(t.id==="addk"){return nameModal("إضافة طفل","",n=>fam().kids.push({id:uid(),name:n}))}
   else if(d.ek){const k=fam().kids.find(x=>x.id===d.ek);return nameModal("تعديل اسم الطفل",k.name,n=>k.name=n)}
   else if(d.dk){const f=fam(),k=f.kids.find(x=>x.id===d.dk);return confirmModal(`هل تريد حذف «${esc(k.name)}» وكل بياناته؟`,()=>{f.kids=f.kids.filter(x=>x!==k);S.vis=S.vis.filter(x=>x.kid!==k.id);Object.values(S.att[f.id]||{}).forEach(r=>delete r[k.id])})}
-  else if(d.pk){const A=S.att[v.fam]=S.att[v.fam]||{};const r=A[v.date]=A[v.date]||{};r[d.pk]?delete r[d.pk]:r[d.pk]=1;save()}
+  else if(d.pk){const A=S.att[v.fam]=S.att[v.fam]||{};const r=A[v.date]=A[v.date]||{};r[d.pk]?delete r[d.pk]:r[d.pk]=1;if(!Object.keys(r).length)delete A[v.date];save()}
   else if(d.vk){return visModal(fam().kids.find(x=>x.id===d.vk))}
   else return;
   render();
@@ -227,7 +227,7 @@ $("#app").addEventListener("change",e=>{if(e.target.id==="dt"&&e.target.value){v
 
 function showApp(ok){
   $("#loginView").classList.toggle("hide",ok);$("#hd").classList.toggle("hide",!ok);$("#app").classList.toggle("hide",!ok);
-  if(ok){v={page:"home",fam:null,date:today()};render()}
+  if(ok){v={page:"home",fam:null,date:lastSun()};render()}
 }
 async function login(){
   const er=$("#err");er.textContent="";
